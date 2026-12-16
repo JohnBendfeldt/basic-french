@@ -1,26 +1,51 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { levenshteinDistance } from '../utils/frenchText';
+import { levenshteinDistance, normalizeFrenchText, normalizeEnglishAnswer } from '../utils/frenchText';
 import { ProgressService } from '../services/progressService';
+import { isSafeHttpsUrl } from '../services/supabaseClient';
+import { getLocalAudioUrl } from '../data/audioManifest';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 
 describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', () => {
-  it('enforces pre-deploy npm test gate, basicfrench.org HTTPS redirects, and strict OWASP CSP in netlify.toml', () => {
+  it('enforces pre-deploy npm test gate, basicfrench.org HTTPS redirects, CORP, and strict OWASP CSP in netlify.toml', () => {
     const netlifyToml = fs.readFileSync(path.join(ROOT_DIR, 'netlify.toml'), 'utf-8');
 
     expect(netlifyToml).toContain('command = "npm test && npm run build"');
     expect(netlifyToml).toContain('https://basicfrench.org/:splat');
     expect(netlifyToml).toContain('X-Frame-Options = "DENY"');
     expect(netlifyToml).toContain('X-Content-Type-Options = "nosniff"');
+    expect(netlifyToml).toContain('Cross-Origin-Opener-Policy = "same-origin-allow-popups"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "same-origin"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "cross-origin"');
     expect(netlifyToml).toContain('Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"');
-    expect(netlifyToml).toContain("script-src 'self'");
-    expect(netlifyToml).toContain("manifest-src 'self'");
     expect(netlifyToml).toContain('for = "/*.html"');
     const globalHeadersBlock = netlifyToml.split('for = "/sitemap.xml"')[0];
     expect(globalHeadersBlock).toContain('Cache-Control = "no-cache, no-store, must-revalidate"');
-    expect(netlifyToml).not.toContain("'unsafe-inline' 'unsafe-eval'");
+
+    const cspMatch = netlifyToml.match(/Content-Security-Policy\s*=\s*"([^"]+)"/);
+    expect(cspMatch).not.toBeNull();
+    const csp = cspMatch![1];
+
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("worker-src 'self'");
+    expect(csp).toContain("manifest-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("frame-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain('upgrade-insecure-requests');
+
+    const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+    expect(scriptSrc).not.toContain("'unsafe-eval'");
+
+    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src')) || '';
+    expect(connectSrc).not.toContain('accounts.google.com');
+    expect(connectSrc).not.toContain('login.microsoftonline.com');
+    expect(connectSrc).not.toContain('github.com');
   });
 
   it('contains zero inline executable <script> tags in index.html, public/privacy/index.html, and public/terms/index.html', () => {
@@ -47,15 +72,19 @@ describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', 
     expect(termsHtml).toContain('https://basiclanguage.school');
   });
 
-  it('enforces Row-Level Security, REVOKE FROM anon, and CHECK constraints in docs/schema.sql', () => {
+  it('enforces Row-Level Security, PUBLIC/anon privilege revocation, and CHECK constraints in docs/schema.sql', () => {
     const schemaSql = fs.readFileSync(path.join(ROOT_DIR, 'docs/schema.sql'), 'utf-8');
 
     expect(schemaSql).toContain('ALTER TABLE public.quiz_sessions ENABLE ROW LEVEL SECURITY;');
     expect(schemaSql).toContain('ALTER TABLE public.word_progress ENABLE ROW LEVEL SECURITY;');
+    expect(schemaSql).toContain('REVOKE ALL ON public.quiz_sessions FROM PUBLIC, authenticated;');
+    expect(schemaSql).toContain('REVOKE ALL ON public.word_progress FROM PUBLIC, authenticated;');
     expect(schemaSql).toContain('REVOKE ALL ON public.quiz_sessions FROM anon;');
     expect(schemaSql).toContain('REVOKE ALL ON public.word_progress FROM anon;');
     expect(schemaSql).toContain('auth.uid() = user_id');
     expect(schemaSql).toContain('mastery_level BETWEEN 0 AND 5');
+    expect(schemaSql).toContain('times_correct BETWEEN 0 AND 1000000');
+    expect(schemaSql).toContain("language_id ~ '^[a-z]{2,5}$'");
   });
 
   it('configures GitHub Actions CI to run npm test and npm run build on push and pull_request', () => {
@@ -75,8 +104,22 @@ describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', 
       expect(indexTsx).not.toContain('controllerchange');
     });
 
-    it('bounds 20,000-character bad inputs in levenshteinDistance', () => {
+    it('rejects credentialed and control-character HTTPS URLs in isSafeHttpsUrl', () => {
+      expect(isSafeHttpsUrl('https://user:pass@auth.basiclanguage.school')).toBe(false);
+      expect(isSafeHttpsUrl('https://auth.basiclanguage.school/\nfoo')).toBe(false);
+    });
+
+    it('guards audioManifest lookups against Object.prototype keys', () => {
+      for (const protoKey of ['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty']) {
+        expect(getLocalAudioUrl(protoKey)).toBeNull();
+        expect(getLocalAudioUrl('bonjour', protoKey)).toBe('/audio/examples/bonjour.mp3');
+      }
+    });
+
+    it('bounds 20,000-character bad inputs in levenshteinDistance and text normalizers', () => {
       expect(levenshteinDistance('a'.repeat(20000), 'b'.repeat(20000))).toBe(250);
+      expect(normalizeFrenchText('('.repeat(20000)).length).toBeLessThanOrEqual(500);
+      expect(normalizeEnglishAnswer('('.repeat(20000)).length).toBeLessThanOrEqual(500);
     });
 
     it('sanitizes unsafe localStorage keys, arrays, and out-of-range metrics in ProgressService', async () => {

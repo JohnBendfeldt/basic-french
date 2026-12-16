@@ -36,7 +36,8 @@ export const stripFrenchAccents = (text: string): string => {
  */
 export const normalizeFrenchText = (text: string, keepAccents = true): string => {
   if (!text) return '';
-  let s = text
+  const bounded = text.length > 500 ? text.slice(0, 500) : text;
+  let s = bounded
     .toLowerCase()
     .replace(/’/g, "'")
     .replace(/\s*\([^)]*\)\s*/g, ' ')
@@ -58,7 +59,9 @@ export const normalizeFrenchText = (text: string, keepAccents = true): string =>
  * Normalize English answers (contractions & polite synonyms)
  */
 export const normalizeEnglishAnswer = (text: string): string => {
-  let s = stripFrenchAccents(text.toLowerCase().trim());
+  if (!text) return '';
+  const bounded = text.length > 500 ? text.slice(0, 500) : text;
+  let s = stripFrenchAccents(bounded.toLowerCase().trim());
   s = s.replace(/[\u2018\u2019]/g, "'").replace(/\s*\([^)]*\)\s*/g, ' ');
 
   const contractions: Array<[RegExp, string]> = [
