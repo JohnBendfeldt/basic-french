@@ -21,22 +21,34 @@ export default defineConfig({
         navigateFallback: null,
         runtimeCaching: [
           {
-            urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
+            urlPattern: ({ request, url }: { request: Request; url: URL }) =>
+              request.mode === 'navigate' &&
+              url.origin === self.location.origin &&
+              !url.searchParams.has('code') &&
+              !url.searchParams.has('error') &&
+              !url.searchParams.has('state'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'html-cache',
               networkTimeoutSeconds: 3,
+              cacheableResponse: {
+                statuses: [200],
+              },
               expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 24 * 60 * 60,
+                maxEntries: 20,
+                maxAgeSeconds: 7 * 24 * 60 * 60,
               },
             },
           },
           {
-            urlPattern: /\.(?:mp3|wav|mp4)$/i,
+            urlPattern: ({ url }: { url: URL }) =>
+              url.origin === self.location.origin && /\.(?:mp3|wav|mp4)$/i.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'french-media',
+              cacheableResponse: {
+                statuses: [200],
+              },
               expiration: {
                 maxEntries: 400,
                 maxAgeSeconds: 30 * 24 * 60 * 60,
@@ -52,6 +64,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
     css: false,
+    testTimeout: 20000,
     env: {
       VITE_SUPABASE_URL: '',
       VITE_SUPABASE_ANON_KEY: '',

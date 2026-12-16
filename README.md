@@ -2,19 +2,19 @@
 
 [![CI](https://github.com/JohnBendfeldt/basic-french/actions/workflows/ci.yml/badge.svg)](https://github.com/JohnBendfeldt/basic-french/actions/workflows/ci.yml)
 ![React 19.3](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white)
-![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
-![Vite 6](https://img.shields.io/badge/Vite-6.4-646CFF?logo=vite&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-105%20Passing-6E9F18?logo=vitest&logoColor=white)
+![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)
+![Vite 8.4](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-Automated%20Tests-6E9F18?logo=vitest&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
-**Basic French** ([basicfrench.org](https://basicfrench.org)) is a fast, offline-ready, privacy-first Progressive Web App (PWA) for English speakers learning beginner French. Part of the [Basic Language School](https://basiclanguage.school) ecosystem alongside [Basic Russian](https://basicrussian.org) and [Basic English](https://basicenglish.school).
+**Basic French** ([basicfrench.org](https://basicfrench.org)) is a fast, offline-ready, privacy-first Progressive Web App (PWA) for English speakers learning beginner French. Part of the [Basic Language School](https://basiclanguage.school) ecosystem alongside [Basic Russian](https://basicrussian.org) and [Basic English](https://basicenglish.school) — with extended French grammar and 14 additional languages on [basiclanguage.school/learn/fr/grammar](https://basiclanguage.school/learn/fr/grammar).
 
 ---
 
 ## Features
 
 - **French Alphabet & Phonetics (`A–Z`)** — All 26 letters with IPA phonetic guides, beginner pronunciation cues, and 26 illustrated French example words.
-- **374 Studio Neural Audio Recordings (`fr-FR-DeniseNeural`)** — Instant, crystal-clear native French audio for every letter, example word, phrase, number, time expression, and vocabulary word, with automatic `fr-FR` Web Speech API fallback and `0.7x` slow study playback.
+- **374 Studio Neural Audio Recordings (`fr-FR-HenriNeural`)** — Instant, crystal-clear native French audio for every letter, example word, phrase, number, time expression, and vocabulary word, with automatic `fr-FR` Web Speech API fallback and `0.7x` slow study playback.
 - **Survival Phrases & Common Words** — Interactive tap-to-reveal flashcards (`Reveal All` / `Hide All`) covering polite greetings, travel, café orders, workplace phrases, and 246 everyday French words.
 - **French Numbers (`0–1,000`) & Telling Time** — Dedicated counting guide for French vigesimal numbers (`soixante-dix`, `quatre-vingts`, `quatre-vingt-dix`) plus French time-telling grammar rules (`Il est une heure`, `et quart`, `et demie`, `moins le quart`, `midi`, `minuit`, and 24-hour schedules).
 - **Adaptive Spaced-Repetition Quiz with French Accent Helper**:
@@ -22,7 +22,7 @@
   - **French Accent Quick-Insert Bar** (`é`, `è`, `ê`, `ë`, `à`, `â`, `ç`, `î`, `ï`, `ô`, `ù`, `û`, `œ`) + built-in **French Accent Marks Guide**.
   - **Accent-Forgiving Grading** — Accepts unaccented typing (e.g., `ca va` for `Ça va`) while highlighting exact French accents in the feedback drawer, plus French number equivalence and minor typo tolerance.
   - **3/3 Mastery Tracking** — Retires mastered items (`3/3`) so practice stays focused on weak spots.
-- **Offline Guest Mode + Optional Cloud Sync** — Works 100% offline with zero sign-up required (`localStorage`), or sign in with **Google**, **GitHub**, or **Microsoft Entra ID** via Supabase OAuth to sync across devices.
+- **Offline Guest Mode + Optional Cloud Sync** — Works 100% offline with zero sign-up required (`localStorage`), or sign in with **Google**, **GitHub**, or **Microsoft Entra ID** via Supabase OAuth (PKCE + OIDC state/nonce) to sync across devices.
 
 ---
 
@@ -30,12 +30,12 @@
 
 | Layer | Stack |
 | :--- | :--- |
-| **Frontend** | React 19.3, TypeScript 5.9, Vite 6.4 |
-| **Offline PWA** | `vite-plugin-pwa` (Workbox precaching + `french-media` runtime audio cache) |
-| **Audio Engine** | 374 pre-generated `fr-FR-DeniseNeural` MP3s + `fr-FR` / `fr-CA` Web Speech API fallback |
-| **Auth & Cloud Sync** | Optional Supabase OAuth 2.0 + PostgreSQL Row-Level Security (`docs/schema.sql`) |
-| **Testing & CI** | Vitest 5 + Testing Library + V8 Coverage, gated in GitHub Actions CI and `netlify.toml` |
-| **Security Hardening** | Strict `script-src 'self'` Content Security Policy (zero inline scripts), HSTS `preload`, `X-Frame-Options: DENY`, `Permissions-Policy`, HTTPS-only URL validation, prototype-pollution-safe `localStorage` parsing, and `REVOKE ALL ... FROM anon` PostgreSQL RLS |
+| **Frontend** | React 19.3, TypeScript 7.0, Vite 8.4 |
+| **Offline PWA** | `vite-plugin-pwa` (Workbox same-origin precaching + `french-media` runtime audio cache) |
+| **Audio Engine** | 374 pre-generated `fr-FR-HenriNeural` MP3s + `fr-FR` / `fr-CA` Web Speech API fallback |
+| **Auth & Cloud Sync** | Optional Supabase OAuth 2.0 (PKCE + Google OIDC state/nonce) + shared multi-language PostgreSQL Row-Level Security (`docs/schema.sql`) |
+| **Testing & CI** | Vitest 5 + Testing Library + axe-core + V8 Coverage, gated in GitHub Actions CI (SHA-pinned) and `netlify.toml` |
+| **Security Hardening** | Strict `script-src 'self'` / `frame-src 'none'` Content Security Policy (zero inline scripts), HSTS `preload`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`, HTTPS-only URL validation, prototype-pollution-safe `localStorage` & audio manifest parsing, React `ErrorBoundary`, and `REVOKE ALL ... FROM PUBLIC, anon` PostgreSQL RLS |
 
 ---
 

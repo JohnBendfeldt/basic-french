@@ -868,16 +868,18 @@ export function getLocalAudioUrl(text: string, category?: string): string | null
     category;
 
   const slug = slugifyAudioKey(text);
+  const hasOwn = (obj: Record<string, any>, key: string): boolean =>
+    Object.prototype.hasOwnProperty.call(obj, key);
 
   // 1. Category-specific lookup first (when specified)
-  if (catAlias && AUDIO_CATEGORY_MAP[catAlias]) {
+  if (catAlias && hasOwn(AUDIO_CATEGORY_MAP, catAlias)) {
     const map = AUDIO_CATEGORY_MAP[catAlias];
-    if (map[slug]) return map[slug];
-    if (map[normalized]) return map[normalized];
+    if (hasOwn(map, slug)) return map[slug];
+    if (hasOwn(map, normalized)) return map[normalized];
   }
 
   // 2. Direct normalized text lookup
-  if (AUDIO_TEXT_MAP[normalized]) {
+  if (hasOwn(AUDIO_TEXT_MAP, normalized)) {
     return AUDIO_TEXT_MAP[normalized];
   }
 
@@ -886,14 +888,14 @@ export function getLocalAudioUrl(text: string, category?: string): string | null
     const primary = text.split('/')[0];
     const primaryNorm = normalizeAudioKey(primary);
     const primarySlug = slugifyAudioKey(primary);
-    if (catAlias && AUDIO_CATEGORY_MAP[catAlias]) {
+    if (catAlias && hasOwn(AUDIO_CATEGORY_MAP, catAlias)) {
       const map = AUDIO_CATEGORY_MAP[catAlias];
-      if (map[primarySlug]) return map[primarySlug];
-      if (map[primaryNorm]) return map[primaryNorm];
+      if (hasOwn(map, primarySlug)) return map[primarySlug];
+      if (hasOwn(map, primaryNorm)) return map[primaryNorm];
     }
-    if (AUDIO_TEXT_MAP[primaryNorm]) return AUDIO_TEXT_MAP[primaryNorm];
+    if (hasOwn(AUDIO_TEXT_MAP, primaryNorm)) return AUDIO_TEXT_MAP[primaryNorm];
     for (const cat of Object.keys(AUDIO_CATEGORY_MAP)) {
-      if (AUDIO_CATEGORY_MAP[cat][primarySlug]) {
+      if (hasOwn(AUDIO_CATEGORY_MAP[cat], primarySlug)) {
         return AUDIO_CATEGORY_MAP[cat][primarySlug];
       }
     }
@@ -901,7 +903,7 @@ export function getLocalAudioUrl(text: string, category?: string): string | null
 
   // 4. Fallback search across all categories by slug
   for (const cat of Object.keys(AUDIO_CATEGORY_MAP)) {
-    if (AUDIO_CATEGORY_MAP[cat][slug]) {
+    if (hasOwn(AUDIO_CATEGORY_MAP[cat], slug)) {
       return AUDIO_CATEGORY_MAP[cat][slug];
     }
   }

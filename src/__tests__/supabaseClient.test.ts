@@ -1,13 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  isSafeHttpsUrl,
-  isSupabaseConfigured,
-  signInWithGoogle,
-  signInWithGithub,
-  signInWithEntra,
-  signOutUser,
-  getCurrentUser,
-} from '../services/supabaseClient';
 
 const GOOGLE_CLIENT_ID = '905048514453-nvuv8q589bhkv121o1lugquu19u2dgsc.apps.googleusercontent.com';
 
@@ -41,40 +32,49 @@ afterEach(() => {
 });
 
 describe('supabaseClient Security & Guest Fallback', () => {
-  it('validates strictly HTTPS URLs and rejects HTTP, javascript:, data:, and malformed URLs', () => {
-    expect(isSafeHttpsUrl('https://abc.supabase.co')).toBe(true);
-    expect(isSafeHttpsUrl('https://avatars.githubusercontent.com/u/12345')).toBe(true);
+  it('validates strictly HTTPS URLs and rejects HTTP, javascript:, data:, credentialed, and malformed URLs', async () => {
+    const { mod } = await loadModule({});
+    expect(mod.isSafeHttpsUrl('https://abc.supabase.co')).toBe(true);
+    expect(mod.isSafeHttpsUrl('https://avatars.githubusercontent.com/u/12345')).toBe(true);
 
-    expect(isSafeHttpsUrl(null)).toBe(false);
-    expect(isSafeHttpsUrl(undefined)).toBe(false);
-    expect(isSafeHttpsUrl('')).toBe(false);
-    expect(isSafeHttpsUrl('http://insecure.example.com/avatar.png')).toBe(false);
-    expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
-    expect(isSafeHttpsUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
-    expect(isSafeHttpsUrl('not-a-valid-url')).toBe(false);
+    expect(mod.isSafeHttpsUrl(null)).toBe(false);
+    expect(mod.isSafeHttpsUrl(undefined)).toBe(false);
+    expect(mod.isSafeHttpsUrl('')).toBe(false);
+    expect(mod.isSafeHttpsUrl('http://insecure.example.com/avatar.png')).toBe(false);
+    expect(mod.isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
+    expect(mod.isSafeHttpsUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://user:pass@abc.supabase.co')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://abc.supabase.co/\nfoo')).toBe(false);
+    expect(mod.isSafeHttpsUrl('not-a-valid-url')).toBe(false);
+  });
+
+  it('rejects .env.example placeholder URL and anon key values', async () => {
+    const placeholderUrl = await loadModule({ url: 'https://your-project-id.supabase.co', key: 'real-key' });
+    expect(placeholderUrl.mod.isSupabaseConfigured()).toBe(false);
+
+    const placeholderKey = await loadModule({ url: 'https://abc.supabase.co', key: 'your-anon-public-key' });
+    expect(placeholderKey.mod.isSupabaseConfigured()).toBe(false);
   });
 
   it('gracefully operates in Guest Mode when Supabase env vars are absent', async () => {
-    expect(isSupabaseConfigured()).toBe(false);
+    const { mod } = await loadModule({});
+    expect(mod.isSupabaseConfigured()).toBe(false);
+    expect(mod.supabase).toBeNull();
 
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const googleRes = await signInWithGoogle();
+    const googleRes = await mod.signInWithGoogle();
     expect(googleRes.error?.message).toMatch(/Supabase is not configured/i);
 
-    const githubRes = await signInWithGithub();
+    const githubRes = await mod.signInWithGithub();
     expect(githubRes.error?.message).toMatch(/Supabase is not configured/i);
 
-    const entraRes = await signInWithEntra();
+    const entraRes = await mod.signInWithEntra();
     expect(entraRes.error?.message).toMatch(/Supabase is not configured/i);
 
-    const signOutRes = await signOutUser();
+    const signOutRes = await mod.signOutUser();
     expect(signOutRes.error).toBeNull();
 
-    const user = await getCurrentUser();
+    const user = await mod.getCurrentUser();
     expect(user).toBeNull();
-
-    warnSpy.mockRestore();
   });
 });
 
@@ -98,7 +98,16 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
     });
   });
 
-  it('signs in directly with Google OIDC using the site origin and exchanges hash id_token with Supabase', async () => {
+  it('creates the Supabase client with persistent auto-refreshing PKCE session config', async () => {
+    const { mod, createClient } = await loadModule(env);
+    expect(mod.isSupabaseConfigured()).toBe(true);
+    expect(mod.supabase).not.toBeNull();
+    expect(createClient).toHaveBeenCalledWith('https://abc.supabase.co', 'valid-anon-key', {
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'pkce' },
+    });
+  });
+
+  it('signs in directly with Google OIDC using state + nonce and exchanges hash id_token with Supabase', async () => {
     const { mod, auth } = await loadModule(env);
 
     expect((await mod.signInWithGoogle()).error).toBeNull();
@@ -112,11 +121,15 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
     expect(authUrl.searchParams.get('response_type')).toBe('id_token');
     expect(authUrl.searchParams.get('scope')).toBe('openid email profile');
     expect(authUrl.searchParams.get('nonce')).toMatch(/^[a-f0-9]{64}$/);
+    const expectedState = authUrl.searchParams.get('state');
+    expect(expectedState).toBeTruthy();
     const storedNonce = sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY);
+    const storedState = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY);
     expect(storedNonce).toBeTruthy();
+    expect(storedState).toBe(expectedState);
 
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
-    window.location.hash = '#id_token=google.jwt.token';
+    window.location.hash = `#id_token=google.jwt.token&state=${encodeURIComponent(expectedState!)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).toHaveBeenCalledWith({
@@ -125,28 +138,41 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
       nonce: storedNonce,
     });
     expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
     expect(replaceStateSpy).toHaveBeenCalledTimes(1);
     replaceStateSpy.mockRestore();
   });
 
-  it('rejects hash id_token without session nonce (Login CSRF defense) while scrubbing hash', async () => {
+  it('rejects hash id_token with missing or mismatched state/nonce (Login CSRF defense) while scrubbing hash', async () => {
     const { mod, auth } = await loadModule(env);
-    sessionStorage.removeItem(mod.GOOGLE_NONCE_STORAGE_KEY);
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
-    window.location.hash = '#id_token=google.jwt.token';
 
+    sessionStorage.removeItem(mod.GOOGLE_NONCE_STORAGE_KEY);
+    sessionStorage.removeItem(mod.GOOGLE_STATE_STORAGE_KEY);
+    window.location.hash = '#id_token=google.jwt.token&state=injected';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#id_token=google.jwt.token&state=wrong-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#id_token=google.jwt.token';
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();
-    expect(replaceStateSpy).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(3);
     replaceStateSpy.mockRestore();
   });
 
   it('does not retry signInWithIdToken without nonce when nonced exchange fails', async () => {
     const { mod, auth } = await loadModule(env);
     await mod.signInWithGoogle();
+    const state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
     auth.signInWithIdToken.mockResolvedValueOnce({ error: { message: 'Nonce mismatch' } });
-    window.location.hash = '#id_token=google.jwt.token';
+    window.location.hash = `#id_token=google.jwt.token&state=${encodeURIComponent(state)}`;
 
     await mod.consumeGoogleIdTokenFromHash();
 
@@ -158,11 +184,13 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
 
     await mod.signInWithGoogle();
-    window.location.hash = '#id_token=not-a-jwt';
+    let state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
+    window.location.hash = `#id_token=not-a-jwt&state=${encodeURIComponent(state)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     await mod.signInWithGoogle();
-    window.location.hash = `#id_token=hdr.${'a'.repeat(4100)}.sig`;
+    state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
+    window.location.hash = `#id_token=hdr.${'a'.repeat(4100)}.sig&state=${encodeURIComponent(state)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();
@@ -170,7 +198,7 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
     replaceStateSpy.mockRestore();
   });
 
-  it('falls back to Supabase OAuth for Google when VITE_GOOGLE_CLIENT_ID is empty', async () => {
+  it('triggers Google (fallback), GitHub, and Microsoft Entra OAuth with correct redirect and scopes', async () => {
     const { mod, auth } = await loadModule({ ...env, googleClientId: '' });
 
     expect((await mod.signInWithGoogle()).error).toBeNull();
@@ -179,5 +207,35 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
       provider: 'google',
       options: { redirectTo: 'https://basicfrench.org' },
     });
+
+    expect((await mod.signInWithGithub()).error).toBeNull();
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'github',
+      options: { redirectTo: 'https://basicfrench.org' },
+    });
+
+    expect((await mod.signInWithEntra()).error).toBeNull();
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'azure',
+      options: { redirectTo: 'https://basicfrench.org', scopes: 'email profile openid' },
+    });
+  });
+
+  it('surfaces OAuth and signOut errors cleanly and resolves getCurrentUser', async () => {
+    const auth = makeAuthMock();
+    const oauthErr = new Error('provider disabled');
+    auth.signInWithOAuth.mockResolvedValue({ error: oauthErr });
+    const { mod } = await loadModule({ ...env, googleClientId: '' }, auth);
+
+    expect((await mod.signInWithGoogle()).error).toBe(oauthErr);
+    expect((await mod.signInWithEntra()).error).toBe(oauthErr);
+    expect((await mod.signInWithGithub()).error).toBe(oauthErr);
+
+    expect(await mod.getCurrentUser()).toEqual({ id: 'u1', email: 'learner@basicfrench.org' });
+
+    expect(await mod.signOutUser()).toEqual({ error: null });
+    const signOutErr = new Error('network error');
+    auth.signOut.mockResolvedValue({ error: signOutErr });
+    expect((await mod.signOutUser()).error).toBe(signOutErr);
   });
 });

@@ -88,11 +88,35 @@ describe('ProgressService Cloud Sync & Supabase Resilience', () => {
     expect(result.userId).toBe('user-fr-1');
   });
 
-  it('records quiz sessions and fetches aggregated stats from Supabase when authenticated', async () => {
+  it('records quiz sessions and fetches aggregated stats from Supabase scoped to fr when authenticated', async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-fr-1' } } });
+    const eqCalls: Array<[string, string, string]> = [];
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'quiz_sessions') {
+        const sessionChain: any = {
+          eq: (col: string, val: string) => {
+            eqCalls.push([table, col, val]);
+            return sessionChain;
+          },
+          order: () => ({
+            limit: () =>
+              Promise.resolve({
+                data: [
+                  {
+                    id: 'cloud-sess-1',
+                    user_id: 'user-fr-1',
+                    language_id: 'fr',
+                    category: 'all',
+                    score: 9,
+                    total_questions: 10,
+                    percentage: 90,
+                    completed_at: '2026-11-13T12:00:00Z',
+                  },
+                ],
+              }),
+          }),
+        };
         return {
           insert: () => ({
             select: () => ({
@@ -111,53 +135,38 @@ describe('ProgressService Cloud Sync & Supabase Resilience', () => {
                 }),
             }),
           }),
-          select: () => ({
-            eq: () => ({
-              order: () => ({
-                limit: () =>
-                  Promise.resolve({
-                    data: [
-                      {
-                        id: 'cloud-sess-1',
-                        user_id: 'user-fr-1',
-                        category: 'all',
-                        score: 9,
-                        total_questions: 10,
-                        percentage: 90,
-                        completed_at: '2026-11-13T12:00:00Z',
-                      },
-                    ],
-                  }),
-              }),
-            }),
-          }),
+          select: () => sessionChain,
         };
       }
-      return {
-        select: () => ({
-          eq: () =>
-            Object.assign(
-              Promise.resolve({
-                data: [
-                  {
-                    id: 'w-1',
-                    user_id: 'user-fr-1',
-                    category: 'numbers',
-                    word_id: 'numbers-70',
-                    prompt: 'soixante-dix',
-                    answer: '70',
-                    times_correct: 3,
-                    times_incorrect: 0,
-                    last_tested_at: '2026-11-13T12:00:00Z',
-                    mastery_level: 3,
-                  },
-                ],
-              }),
+      const makeWordChain = (): any =>
+        Object.assign(
+          Promise.resolve({
+            data: [
               {
-                gte: () => Promise.resolve({ data: [{ word_id: 'numbers-70' }] }),
-              }
-            ),
-        }),
+                id: 'w-1',
+                user_id: 'user-fr-1',
+                language_id: 'fr',
+                category: 'numbers',
+                word_id: 'numbers-70',
+                prompt: 'soixante-dix',
+                answer: '70',
+                times_correct: 3,
+                times_incorrect: 0,
+                last_tested_at: '2026-11-13T12:00:00Z',
+                mastery_level: 3,
+              },
+            ],
+          }),
+          {
+            eq: (col: string, val: string) => {
+              eqCalls.push([table, col, val]);
+              return makeWordChain();
+            },
+            gte: () => Promise.resolve({ data: [{ word_id: 'numbers-70', language_id: 'fr' }] }),
+          }
+        );
+      return {
+        select: () => makeWordChain(),
       };
     });
 
@@ -176,6 +185,8 @@ describe('ProgressService Cloud Sync & Supabase Resilience', () => {
     expect(stats.totalQuizzesTaken).toBe(1);
     expect(stats.averageScore).toBe(90);
     expect(stats.wordsMasteredCount).toBe(1);
+    expect(eqCalls).toContainEqual(['quiz_sessions', 'language_id', 'fr']);
+    expect(eqCalls).toContainEqual(['word_progress', 'language_id', 'fr']);
   });
 
   it('syncs guest progress to cloud, clears synced caches, and retains local data if upload fails', async () => {

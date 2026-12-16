@@ -321,10 +321,14 @@ const renderAccentTipExample = (accent: string, example: string): React.ReactNod
 
 const Quiz: React.FC<QuizProps> = ({ data }) => {
   const [sessionGoal, setSessionGoal] = useState<number>(() => {
-    const saved = localStorage.getItem('french_quiz_goal');
-    if (saved) {
-      const num = parseInt(saved, 10);
-      if ([5, 10, 20].includes(num)) return num;
+    try {
+      const saved = localStorage.getItem('french_quiz_goal');
+      if (saved) {
+        const num = parseInt(saved, 10);
+        if ([5, 10, 20].includes(num)) return num;
+      }
+    } catch {
+      // Ignore storage access errors in restricted/private contexts
     }
     return 10;
   });
@@ -866,7 +870,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
       if (newGoal !== undefined && newGoal !== sessionGoal) {
         setSessionGoal(goal);
-        localStorage.setItem('french_quiz_goal', goal.toString());
+        try {
+          localStorage.setItem('french_quiz_goal', goal.toString());
+        } catch {
+          // Ignore storage quota/access errors
+        }
       }
       if (newCategory !== undefined && newCategory !== selectedCategory) {
         setSelectedCategory(cat);
@@ -900,7 +908,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
   const handleGoalChange = (newGoal: number) => {
     if (newGoal === sessionGoal) return;
-    localStorage.setItem('french_quiz_goal', newGoal.toString());
+    try {
+      localStorage.setItem('french_quiz_goal', newGoal.toString());
+    } catch {
+      // Ignore storage quota/access errors
+    }
     setSessionGoal(newGoal);
 
     if (sessionAnswered >= newGoal) {
@@ -1205,7 +1217,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
                     className={`recap-goal-btn ${sessionGoal === count ? 'active' : ''}`}
                     onClick={() => {
                       setSessionGoal(count);
-                      localStorage.setItem('french_quiz_goal', count.toString());
+                      try {
+                        localStorage.setItem('french_quiz_goal', count.toString());
+                      } catch {
+                        // Ignore storage quota/access errors
+                      }
                     }}
                     title={`Set next quiz to ${count} questions`}
                   >
