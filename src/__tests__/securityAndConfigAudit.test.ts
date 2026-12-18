@@ -197,5 +197,16 @@ describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', 
       expect(fromHostileTarget.extra).toBe(1);
       expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
     });
+
+    it('declares the unified Basic Language School Microsoft Entra ID applicationId without extensionless duplicate', () => {
+      const associationPath = path.join(ROOT_DIR, 'public/well-known/microsoft-identity-association.json');
+      const association = JSON.parse(fs.readFileSync(associationPath, 'utf-8')) as {
+        associatedApplications: Array<{ applicationId: string }>;
+      };
+      expect(association.associatedApplications).toEqual([
+        { applicationId: 'a4ff7ff6-3e93-4ae9-9f42-76dda177d903' },
+      ]);
+      expect(fs.existsSync(path.join(ROOT_DIR, 'public/well-known/microsoft-identity-association'))).toBe(false);
+    });
   });
 });
