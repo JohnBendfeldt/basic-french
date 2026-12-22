@@ -32,20 +32,29 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
 
   useEffect(() => {
     if (!supabase) return;
+    let active = true;
 
     (typeof consumeGoogleIdTokenFromHash === 'function'
       ? consumeGoogleIdTokenFromHash()
       : Promise.resolve()
-    ).finally(() => {
-      supabase!.auth.getUser().then(({ data: { user } }) => {
-        setCurrentUser(user);
-        if (user) {
-          ProgressService.syncGuestDataToCloud();
-        }
+    )
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        supabase!.auth
+          .getUser()
+          .then(({ data: { user } }) => {
+            if (!active) return;
+            setCurrentUser(user);
+            if (user) {
+              ProgressService.syncGuestDataToCloud();
+            }
+          })
+          .catch(() => {});
       });
-    });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
       const user = session?.user ?? null;
       setCurrentUser(user);
       if (user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
@@ -54,6 +63,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
     });
 
     return () => {
+      active = false;
       subscription.unsubscribe();
     };
   }, []);
