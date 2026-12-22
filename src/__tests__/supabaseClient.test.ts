@@ -45,6 +45,8 @@ describe('supabaseClient Security & Guest Fallback', () => {
     expect(mod.isSafeHttpsUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
     expect(mod.isSafeHttpsUrl('https://user:pass@abc.supabase.co')).toBe(false);
     expect(mod.isSafeHttpsUrl('https://abc.supabase.co/\nfoo')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://abc.supabase.co/\tfoo')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://abc.supabase.co/\x7ffoo')).toBe(false);
     expect(mod.isSafeHttpsUrl('not-a-valid-url')).toBe(false);
   });
 
@@ -160,10 +162,48 @@ describe('supabaseClient - direct Google OIDC & configured cloud mode', () => {
     window.location.hash = '#id_token=google.jwt.token';
     await mod.consumeGoogleIdTokenFromHash();
 
+    // Missing expectedState in sessionStorage while nonce exists must fail closed
+    await mod.signInWithGoogle();
+    sessionStorage.removeItem(mod.GOOGLE_STATE_STORAGE_KEY);
+    window.location.hash = '#id_token=google.jwt.token&state=injected-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
     expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
-    expect(replaceStateSpy).toHaveBeenCalledTimes(3);
+    expect(replaceStateSpy).toHaveBeenCalledTimes(4);
+    replaceStateSpy.mockRestore();
+  });
+
+  it('scrubs OAuth #error= and bare #state= callbacks and clears stored nonce/state', async () => {
+    const { mod, auth } = await loadModule(env);
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#error=access_denied&state=some-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    expect(auth.signInWithIdToken).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(1);
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#state=orphaned-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(2);
+
+    // signOutUser also clears any lingering OAuth nonce/state
+    await mod.signInWithGoogle();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeTruthy();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeTruthy();
+    await mod.signOutUser();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+
     replaceStateSpy.mockRestore();
   });
 
