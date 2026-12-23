@@ -11,10 +11,10 @@ const PERSON_ID = 'https://johnbendfeldt.com/#person';
 const ROUTES = [
   {
     path: '/alphabet',
-    title: 'French Alphabet & Phonetics | Basic French',
+    title: 'French Alphabet & Phonetics: 26 Letters & Free Audio',
     description:
-      'Learn the 26 letters of the French alphabet with IPA pronunciation, nasal vowels, accents, and native French audio examples.',
-    heading: 'French Alphabet & Phonetics',
+      'Learn all 26 letters of the French alphabet with IPA pronunciation, nasal vowels, French accents, example words, and native French studio audio.',
+    heading: 'French Alphabet & Phonetics — All 26 Letters',
     summary:
       'Learn all 26 letters of the French alphabet with IPA pronunciation guides, nasal vowels, French accents, and native studio neural audio.',
   },
@@ -29,18 +29,18 @@ const ROUTES = [
   },
   {
     path: '/numbers',
-    title: 'French Numbers (0–1,000) | Basic French',
+    title: 'Numbers in French (0–1,000): Free Chart & Native Audio',
     description:
-      'Learn French numbers from 0 to 1,000 including soixante-dix, quatre-vingts, and quatre-vingt-dix with native French audio.',
-    heading: 'French Numbers (0–1,000)',
+      'Learn numbers in French from 0 to 1,000 (1–100, soixante-dix, quatre-vingts & quatre-vingt-dix) with pronunciation guides and free native French audio.',
+    heading: 'Numbers in French (0–1,000) — Free Chart & Audio',
     summary:
       'Learn how to count in French from 0 to 1,000 including vigesimal forms (soixante-dix, quatre-vingts, quatre-vingt-dix) with native audio.',
   },
   {
     path: '/time',
-    title: 'Telling Time in French | Basic French',
+    title: 'Telling Time in French: Free Guide & Native Audio',
     description:
-      'Learn how to tell time in French (Quelle heure est-il ?, midi, minuit, et quart, et demie) with grammar rules and native audio.',
+      'Learn how to tell time in French (Quelle heure est-il ?, midi, minuit, et quart, et demie) with grammar rules and free native studio audio.',
     heading: 'Telling Time in French',
     summary:
       'Learn how to ask and tell time in French using the 12-hour and 24-hour clock, midi, minuit, et quart, and et demie with native audio.',
@@ -64,6 +64,27 @@ const ROUTES = [
       'Test your French alphabet, phrases, numbers, telling time, and vocabulary with adaptive spaced-repetition quizzes and accent helpers.',
   },
 ];
+
+const ROUTE_FAQS = {
+  '/alphabet': [
+    {
+      question: 'How many letters and accents are in the French alphabet?',
+      answer: 'The French alphabet has 26 Latin letters plus diacritics (é, è, ê, ë, ç, à, ù, ô, û, ï) and nasal vowels, all covered here with IPA guides and native audio.',
+    },
+  ],
+  '/numbers': [
+    {
+      question: 'How do French numbers 70, 80, and 90 work?',
+      answer: 'Standard French uses vigesimal counting above 69: 70 is soixante-dix (60+10), 80 is quatre-vingts (4×20), and 90 is quatre-vingt-dix (4×20+10). This chart covers 0 to 1,000 with audio.',
+    },
+  ],
+  '/time': [
+    {
+      question: 'How do you ask what time it is in French?',
+      answer: 'Ask "Quelle heure est-il ?" (What time is it?) and answer with "Il est ..." plus hours, midi (noon), minuit (midnight), et quart, or et demie.',
+    },
+  ],
+};
 
 const escapeHtml = (value) =>
   value
@@ -110,6 +131,22 @@ export function buildRouteJsonLd(baseJsonLd, route) {
     }
   );
 
+  const faqs = ROUTE_FAQS[route.path];
+  if (faqs && faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${canonicalUrl}#faq`,
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    });
+  }
+
   return {
     ...baseJsonLd,
     '@graph': graph,
@@ -134,6 +171,31 @@ export function generateSeoRoutes() {
     const escapedCanonicalUrl = escapeHtml(canonicalUrl);
     const escapedTitle = escapeHtml(route.title);
     const escapedDesc = escapeHtml(route.description);
+
+    const navHtml = `      <nav aria-label="Lessons and resources">
+        <ul>
+          <li><a href="/">Basic French Home</a></li>
+          <li><a href="/alphabet">French Alphabet &amp; Phonetics</a></li>
+          <li><a href="/phrases">Basic French Phrases</a></li>
+          <li><a href="/numbers">French Numbers (0–1,000)</a></li>
+          <li><a href="/time">Telling Time in French</a></li>
+          <li><a href="/words">Common French Words</a></li>
+          <li><a href="/quiz">Interactive French Quiz</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a href="/terms">Terms of Service</a></li>
+          <li><a href="https://basiclanguage.school/learn/fr/grammar">French Grammar Reference on Basic Language School</a></li>
+          <li><a href="https://basiclanguage.school/">Basic Language School – Learn 15 World Languages Free</a></li>
+          <li><a href="https://basicenglish.school/">Basic English – Free Online English for Beginners</a></li>
+          <li><a href="https://basicrussian.org/">Basic Russian – Free Online Russian for Beginners</a></li>
+        </ul>
+      </nav>`;
+
+    const staticShellHtml = `<main>
+      <h1>${escapeHtml(route.heading)}</h1>
+      <p>${escapeHtml(route.summary)}</p>
+      <p>Free online French course by <a href="https://johnbendfeldt.com/" rel="author">John Bendfeldt</a>.</p>
+${navHtml}
+    </main>`;
 
     let html = template
       .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapedTitle}</title>`)
@@ -170,24 +232,12 @@ export function generateSeoRoutes() {
         () => `<noscript>
       <h1>${escapeHtml(route.heading)}</h1>
       <p>${escapeHtml(route.summary)} Created by <a href="https://johnbendfeldt.com/" rel="author">John Bendfeldt</a>. Please enable JavaScript to use the full interactive app.</p>
-      <nav aria-label="Lessons and resources">
-        <ul>
-          <li><a href="/">Basic French Home</a></li>
-          <li><a href="/alphabet">French Alphabet &amp; Phonetics</a></li>
-          <li><a href="/phrases">Basic French Phrases</a></li>
-          <li><a href="/numbers">French Numbers (0–1,000)</a></li>
-          <li><a href="/time">Telling Time in French</a></li>
-          <li><a href="/words">Common French Words</a></li>
-          <li><a href="/quiz">Interactive French Quiz</a></li>
-          <li><a href="/privacy">Privacy Policy</a></li>
-          <li><a href="/terms">Terms of Service</a></li>
-          <li><a href="https://basiclanguage.school/learn/fr/grammar">French Grammar Reference on Basic Language School</a></li>
-          <li><a href="https://basiclanguage.school/">Basic Language School – Learn 15 World Languages Free</a></li>
-          <li><a href="https://basicenglish.school/">Basic English – Free Online English for Beginners</a></li>
-          <li><a href="https://basicrussian.org/">Basic Russian – Free Online Russian for Beginners</a></li>
-        </ul>
-      </nav>
+${navHtml}
     </noscript>`
+      )
+      .replace(
+        /<div\s+id="root"><\/div>/i,
+        () => `<div id="root">${staticShellHtml}</div>`
       );
 
     if (baseJsonLd) {
