@@ -14,11 +14,17 @@ import frenchData from './data/frenchData';
 import { initVoices, cancelAllSpeech } from './utils/speech';
 import { getScrollBehavior } from './utils/useModalAccessibility';
 
+const HOME_META = {
+  title: 'Basic French | Free Online French for Beginners',
+  description:
+    'Learn basic French online for free. Master the French alphabet, essential phrases, numbers & telling time, and vocabulary with studio neural audio and quizzes.',
+};
+
 const SECTION_META: Record<string, { title: string; description: string }> = {
   alphabet: {
-    title: 'French Alphabet & Phonetics | Basic French',
+    title: 'French Alphabet & Phonetics: 26 Letters & Free Audio',
     description:
-      'Learn the 26 letters of the French alphabet with IPA pronunciation, nasal vowels, accents, and native French audio examples.',
+      'Learn all 26 letters of the French alphabet with IPA pronunciation, nasal vowels, French accents, example words, and native French studio audio.',
   },
   phrases: {
     title: 'Basic French Phrases | Basic French',
@@ -26,14 +32,14 @@ const SECTION_META: Record<string, { title: string; description: string }> = {
       'Learn essential French phrases for beginners with native neural audio pronunciation. Greetings, polite expressions, café orders, and travel essentials.',
   },
   numbers: {
-    title: 'French Numbers (0–1,000) | Basic French',
+    title: 'Numbers in French (0–1,000): Free Chart & Native Audio',
     description:
-      'Learn French numbers from 0 to 1,000 including soixante-dix, quatre-vingts, and quatre-vingt-dix with native French audio.',
+      'Learn numbers in French from 0 to 1,000 (1–100, soixante-dix, quatre-vingts & quatre-vingt-dix) with pronunciation guides and free native French audio.',
   },
   time: {
-    title: 'Telling Time in French | Basic French',
+    title: 'Telling Time in French: Free Guide & Native Audio',
     description:
-      'Learn how to tell time in French (Quelle heure est-il ?, midi, minuit, et quart, et demie) with grammar rules and native audio.',
+      'Learn how to tell time in French (Quelle heure est-il ?, midi, minuit, et quart, et demie) with grammar rules and free native studio audio.',
   },
   words: {
     title: 'Common French Words | Basic French',
@@ -90,12 +96,12 @@ const getSectionFromPath = (): string => {
 
 const updateMeta = (section: string) => {
   const safeSection = hasOwn(SECTION_META, section) ? section : 'alphabet';
-  const meta = SECTION_META[safeSection];
   const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  const canonicalUrl =
-    currentPath === '/' && safeSection === 'alphabet'
-      ? 'https://basicfrench.org/'
-      : `https://basicfrench.org${hasOwn(SECTION_TO_PATH, section) ? SECTION_TO_PATH[section] : '/alphabet'}`;
+  const isHomeRoute = currentPath === '/' && safeSection === 'alphabet';
+  const meta = isHomeRoute ? HOME_META : SECTION_META[safeSection];
+  const canonicalUrl = isHomeRoute
+    ? 'https://basicfrench.org/'
+    : `https://basicfrench.org${hasOwn(SECTION_TO_PATH, section) ? SECTION_TO_PATH[section] : '/alphabet'}`;
 
   document.title = meta.title;
   const descTag = document.querySelector('meta[name="description"]');
@@ -363,6 +369,30 @@ const App: React.FC = () => {
       />
 
       <footer>
+        <p className="footer-lesson-links">
+          {[
+            { id: 'alphabet', href: '/alphabet', label: 'French Alphabet' },
+            { id: 'phrases', href: '/phrases', label: 'Basic Phrases' },
+            { id: 'words', href: '/words', label: 'Common Words' },
+            { id: 'numbers', href: '/numbers', label: 'French Numbers' },
+            { id: 'time', href: '/time', label: 'Telling Time' },
+            { id: 'quiz', href: '/quiz', label: 'Practice Quiz' },
+          ].map((item, idx) => (
+            <React.Fragment key={item.id}>
+              {idx > 0 && ' · '}
+              <a
+                href={item.href}
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleSectionChange(item.id);
+                }}
+              >
+                {item.label}
+              </a>
+            </React.Fragment>
+          ))}
+        </p>
         <p>
           © {new Date().getFullYear()} Basic French · Created by{' '}
           <a
