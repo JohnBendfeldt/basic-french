@@ -41,11 +41,15 @@ describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', 
     const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
+    expect(scriptSrc).toContain('https://static.cloudflareinsights.com/beacon.min.js');
+    expect(scriptSrc).not.toContain('*.cloudflareinsights.com');
 
     const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src')) || '';
     expect(connectSrc).not.toContain('accounts.google.com');
     expect(connectSrc).not.toContain('login.microsoftonline.com');
     expect(connectSrc).not.toContain('github.com');
+    expect(connectSrc).toContain('https://cloudflareinsights.com');
+    expect(connectSrc).not.toContain('http://cloudflareinsights.com');
   });
 
   it('contains zero inline executable <script> tags in index.html, public/privacy/index.html, and public/terms/index.html', () => {
@@ -213,6 +217,17 @@ describe('Production Security, Netlify Pre-Deploy Gate & PostgreSQL RLS Audit', 
       }
       expect(fs.existsSync(path.join(ROOT_DIR, 'public/well-known/microsoft-identity-association'))).toBe(false);
       expect(fs.existsSync(path.join(ROOT_DIR, 'public/.well-known/microsoft-identity-association'))).toBe(false);
+    });
+
+    it('configures optional build-time Cloudflare Web Analytics with strict token validation', () => {
+      const viteConfig = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf-8');
+      const envExample = fs.readFileSync(path.join(ROOT_DIR, '.env.example'), 'utf-8');
+
+      expect(viteConfig).toContain('cloudflareWebAnalyticsPlugin()');
+      expect(viteConfig).toContain("apply: 'build'");
+      expect(viteConfig).toContain('/^[A-Za-z0-9_-]{16,128}$/');
+      expect(viteConfig).toContain('https://static.cloudflareinsights.com/beacon.min.js');
+      expect(envExample).toMatch(/^VITE_CF_WEB_ANALYTICS_TOKEN=$/m);
     });
   });
 });
